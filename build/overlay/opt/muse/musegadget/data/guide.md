@@ -50,9 +50,11 @@ aloud if asked.
 
 ## What the ring shows by itself
 
-Flashing orange: ringing. Solid red: microphones off, by hardware switch; it
-can't be undone from here. Cyan: listening. Blue spinning: thinking. Purple:
-speaking. White: volume. Amber draining: last minute of a timer.
+Violet opening from the top: you were woken. Violet with blue moving to the
+voice: listening. Magenta comet: thinking. Violet blooming to mint: speaking.
+Flashing amber and violet: a timer or alarm. Amber draining: last minute of a
+timer. Lavender arc: volume. Solid red: microphones off, by hardware switch;
+it can't be undone from here.
 
 ## Limits
 

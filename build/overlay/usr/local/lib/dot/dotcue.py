@@ -15,8 +15,8 @@ SEG = {'0': 'abcdef', '1': 'bc', '2': 'abdeg', '3': 'abcdg', '4': 'bcfg', '5': '
        'A': 'abcefg', 'b': 'cdefg', 'C': 'adef', 'c': 'deg', 'd': 'bcdeg', 'E': 'adefg', 'F': 'aefg', 'G': 'acdef',
        'H': 'bcefg', 'h': 'cefg', 'I': 'bc', 'i': 'c', 'J': 'bcde', 'L': 'def', 'n': 'ceg', 'o': 'cdeg', 'P': 'abefg',
        'q': 'abcfg', 'r': 'eg', 'S': 'acdfg', 't': 'defg', 'U': 'bcdef', 'u': 'cde', 'y': 'bcdfg', 'Z': 'abdeg'}
-COLOURS = {'red': (255, 0, 0), 'green': (0, 255, 0), 'blue': (0, 0, 255), 'white': (200, 200, 200), 'amber': (255, 90, 0),
-           'orange': (255, 60, 0), 'yellow': (255, 170, 0), 'cyan': (0, 220, 255), 'purple': (150, 0, 200),
+COLOURS = {'red': (255, 0, 0), 'green': (0, 255, 0), 'blue': (0, 0, 255), 'white': (200, 200, 200), 'amber': (255, 95, 8),
+           'orange': (255, 60, 0), 'yellow': (255, 170, 0), 'cyan': (0, 220, 255), 'purple': (140, 30, 255),
            'pink': (255, 40, 110), 'off': (0, 0, 0)}
 EFFECTS = ('solid', 'pulse', 'blink', 'spin', 'drain')
 
@@ -248,10 +248,6 @@ class Cue:
     def alert(self):
         """What the speaker should do: 0 nothing, 1 timer, 2 alarm."""
         return max((2 if self.find(i)['kind'] == 'alarm' else 1 for i in self.ringing), default=0)
-    def ring_alarm(self, mono, muted):
-        """Flashing while something rings; shows red between flashes if the microphones are off."""
-        on = mono % 1 < 0.6
-        return [(255, 120, 20) if on else (120, 0, 0) if muted else (0, 0, 0)] * 12
     def ring(self, mono, wall):
         """Timer in its last minute, then messages, then a note that something was missed. None = dark."""
         k = 0.25 if self.is_night(wall) else 0.6
