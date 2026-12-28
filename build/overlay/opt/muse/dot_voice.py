@@ -1,5 +1,5 @@
 """musegadget with the Dot's ring told what a voice call is doing. States and levels only, never words."""
-import array, asyncio, math, os, socket, sys, time
+import array, asyncio, ctypes, math, os, re, socket, sys, time
 SOCK = '/run/dot-ring.sock'
 _s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM); _s.setblocking(False)
 
@@ -17,6 +17,27 @@ QUICK, QUIET, ASKED = 2.5, 6.0, 10.0   # after a simple tool; after any other re
 MORE, MOST = 6.0, 20.0                 # from the start of the last speech heard; the limit on that
 FIRST, WORKING = 45.0, 45.0            # before Muse's first reply; while it says it is working
 
+NOBODY = 8.0                           # nobody has said anything since the wake
+CHECK = os.environ.get('DOT_WAKE_CHECK') == '1'   # hang up if Muse's transcript of the first words lacks its name
+
+NAME = re.compile(r"\b(a?muse[ds]?|mews|muze|moose|mus|mu's|hey ?news|hey ?use)\b")
+def called(text):
+    """How the first words of a call began: 'name', 'hey' or 'neither'. Only this answer is ever logged."""
+    w = ' '.join(re.findall(r"[a-z']+", text.lower())[:6])
+    return 'name' if NAME.search(w) else 'hey' if re.match(r'(hey|hay|hi)\b', w) else 'neither'
+
+class Scores:
+    """Watches the wake model's score (mean of 5, as its own detector does), to log how close calls were. Numbers only."""
+    ALMOST, OVER = 0.13, 0.08
+    def __init__(self, say): self.say, self.last, self.top = say, [], 0.0
+    def add(self, p):
+        self.last = (self.last + [p])[-5:]; m = sum(self.last) / 5
+        if m > self.top: self.top = m
+        elif m < self.OVER:
+            if self.top > self.ALMOST: self.say('almost woke, score %.2f' % self.top)
+            self.top = 0.0
+    def woke(self): self.say('woke, score %.2f' % self.top); self.last, self.top = [], 0.0
+
 NOTED = ('input_audio_buffer.speech_started', 'input_audio_buffer.speech_stopped', 'response.created', 'response.done', 'hatch.voice.turn_started', 'hatch.voice.turn_settled', 'hatch.voice.input_suppressed')
 
 class Ending:
@@ -24,7 +45,7 @@ class Ending:
     def __init__(self, sock=None): self.sock, self.now = sock, time.monotonic; self.reset()
     def reset(self):
         self.read(); self.hangup, self.quick, self.asked = False, None, False
-        self.start, self.sound, self.speech = self.now(), None, None
+        self.start, self.sound, self.speech, self.first = self.now(), None, None, None
     def read(self):
         while self.sock:
             try: m = self.sock.recv(32)
@@ -34,12 +55,16 @@ class Ending:
     def played(self, level):                                 # Muse is audible
         if level > 150: self.sound = self.now()
     def heard(self): self.speech = self.now()                # someone, or something, started talking
+    def transcript(self, text):                              # what Muse heard; the first one holds the wake word
+        if self.first is None and text.strip(): self.first = called(text); return self.first
     def words(self, text): self.asked = text.rstrip().endswith('?')
     def reason(self, call):
         self.read(); now = self.now()
         if self.hangup: return 'hung_up'
+        if CHECK and self.first == 'neither' and self.quick is None and self.sound is None: return 'not_called'
         base = max(self.start, self.sound or 0, self.quick + 1.5 if self.quick else 0)  # the tool's reply may not have started yet
         gap = now - base
+        if self.speech is None and self.sound is None and self.quick is None and gap >= NOBODY and call.ready.is_set(): return 'nobody_spoke'
         if call._working: return 'stuck' if gap >= WORKING else None
         talk = self.speech is not None and self.speech > base
         if self.sound is None and self.quick is None: limit = FIRST   # the wake word's own checks cover silence here
@@ -60,9 +85,17 @@ def install():
         a, b = level(mic), level(out); end.played(b); tell('level %d %d' % (a, b))
     sounddevice.on_block = on_block
     def note(what): print('%s %5.1f %s' % (time.strftime('%H:%M:%S'), time.monotonic() - end.start, what), flush=True)  # event names only
+    scores = Scores(lambda what: print(time.strftime('%H:%M:%S'), what, flush=True))
+    hook = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_float)(lambda _, p: scores.add(p))
+    from musegadget import wakeword
+    make = wakeword.WakeWordDetector.__init__
+    def told_make(self, *a, **k):
+        make(self, *a, **k); f = self._library.ww_runner_set_score_hook
+        f.argtypes, f.restype = [ctypes.c_void_p, type(hook), ctypes.c_void_p], None; f(self._handle, hook, None)
+    wakeword.WakeWordDetector.__init__ = told_make
     async def told_wait(self):
         woke = await wait(self)
-        if woke: end.reset(); tell('wake')
+        if woke: scores.woke(); end.reset(); tell('wake')
         return woke
     wakeword_input.WakeWordInput.wait = told_wait
     init, run = voice_call.VoiceCall.__init__, voice_call.VoiceCall.run
@@ -75,6 +108,9 @@ def install():
             kind = r.get('type')
             if kind == 'input_audio_buffer.speech_started': end.heard()
             if kind in NOTED: note(kind)
+            if kind == 'conversation.item.input_audio_transcription.completed' and isinstance(r.get('transcript'), str):
+                how = end.transcript(r['transcript'])
+                if how: note('first words had: ' + how)
             yield r
     async def told_watchdog(self):
         base = asyncio.ensure_future(watchdog(self))

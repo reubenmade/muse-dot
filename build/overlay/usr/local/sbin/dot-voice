@@ -1,9 +1,10 @@
 #!/bin/sh
 # Listen locally for "Hey Muse", then hold a live Muse voice call; repeat. Audio leaves the Dot only after a wake.
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin PYTHONUNBUFFERED=1
+export DOT_WAKE_CHECK=0   # 1: hang up when the first words lack the name
 export MUSE_WAKEWORD_LIBRARY=/usr/local/lib/libmuse_wakeword.so
 V=/run/dot/vm
 VM=$(sed -n 's/.*connecting to \([0-9a-f-]\{36\}\)$/\1/p' /var/log/muse.log /var/log/musegadget.log 2>/dev/null | tail -1)
 [ -n "$VM" ] && echo "$VM" > $V || VM=$(cat $V)
 [ -n "$VM" ] || { echo "no Muse connection yet"; exit 1; }
-PYTHONPATH=/opt/muse exec python3 -m dot_voice voice-call --vm-id "$VM" --live --wake-word --wake-sensitivity high --idle-timeout 20
+PYTHONPATH=/opt/muse exec python3 -m dot_voice voice-call --vm-id "$VM" --live --wake-word --wake-sensitivity default --idle-timeout 20

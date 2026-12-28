@@ -2,7 +2,7 @@
 # Copy our changed programs to the installed Dot over Wi-Fi and restart them. Old copies stay in /var/lib/dot/old.
 set -e
 cd /srv/claude/ops/echo/build/overlay; K=/srv/claude/ops/echo/private
-F="opt/muse/dot_voice.py usr/local/sbin/dot-panel usr/local/sbin/dot-pcm usr/local/sbin/dot-svc usr/local/bin/dot-tool usr/local/bin/dot-airvol etc/shairport-sync.conf usr/local/lib/dot/dotcue.py usr/local/lib/dot/muselook.py etc/musegadget opt/muse/musegadget/data/guide.md"
+F="opt/muse/dot_voice.py usr/local/sbin/dot-panel usr/local/sbin/dot-pcm usr/local/sbin/dot-svc usr/local/sbin/dot-voice usr/local/bin/dot-tool usr/local/bin/dot-airvol etc/shairport-sync.conf usr/local/lib/dot/dotcue.py usr/local/lib/dot/muselook.py etc/musegadget opt/muse/musegadget/data/guide.md"
 R="ssh -i $K/dot_ssh -o UserKnownHostsFile=$K/known_hosts -o ConnectTimeout=6 -o HostKeyAlias=muse-dot root@${DOT:-muse-dot.local}"
 tar -c --owner=0 --group=0 -f - $F | $R 'set -e; umask 022; rm -rf /tmp/new; mkdir -p /tmp/new /var/lib/dot/old; tar -xf - -C /tmp/new; cd /tmp/new
 python3 -m py_compile usr/local/sbin/dot-panel usr/local/lib/dot/dotcue.py usr/local/lib/dot/muselook.py opt/muse/dot_voice.py; find . -name __pycache__ -prune -exec rm -rf {} \;
