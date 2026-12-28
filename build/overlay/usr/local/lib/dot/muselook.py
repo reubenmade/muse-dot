@@ -7,7 +7,7 @@ import math
 VIOLET, LAVENDER = (140, 30, 255), (140, 80, 255)
 BLUE, MAGENTA, MINT = (20, 105, 255), (200, 20, 255), (20, 255, 105)
 AMBER, RED, DARK = (255, 95, 8), (120, 0, 0), (0, 0, 0)
-TOP = 0  # the light nearest the top
+TOP = 5  # the light at the back. Light 0 is at the front left (seen by Reuben) and they run clockwise from above (techo5), so the front is about 11
 N = 12
 
 def mix(a, b, k): k = max(0.0, min(1.0, k)); return tuple(x + (y - x) * k for x, y in zip(a, b))
@@ -33,7 +33,7 @@ def thinking(t):
 def speaking(t, level):
     """Violet at rest, blooming to mint with Muse's voice."""
     k = min(1.0, level)
-    return [dim(mix(VIOLET, MINT, 0.15 + 1.1 * k), 0.22 + 0.68 * max(0.0, k - 0.05 * from_top(i)) + 0.06 * breath(t, 2.0)) for i in range(N)]
+    return [dim(mix(VIOLET, MINT, 0.15 + 1.3 * k), 0.22 + 0.68 * max(0.0, k - 0.05 * from_top(i)) + 0.06 * breath(t, 2.0)) for i in range(N)]
 def volume(part):
     lit = part * N
     return [dim(LAVENDER, max(0.03, 0.55 * max(0.0, min(1.0, lit - i)))) for i in range(N)]
