@@ -1,0 +1,23 @@
+{
+ "description": "Delete an alarm, including all its repeats. To silence one that is ringing use alert.stop. id or label is needed only if there are several.",
+ "exec": [
+  "/usr/local/bin/dot-tool",
+  "alarm.cancel"
+ ],
+ "required": {},
+ "optional": {
+  "id": {
+   "type": "integer",
+   "description": "Which one, from the list."
+  },
+  "label": {
+   "type": "string",
+   "description": "Or part of its label."
+  },
+  "all": {
+   "type": "boolean",
+   "description": "true for all of them."
+  }
+ },
+ "timeout_ms": 8000
+}

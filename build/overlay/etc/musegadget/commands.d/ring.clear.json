@@ -1,0 +1,10 @@
+{
+ "description": "Turn off a ring light set with ring.set.",
+ "exec": [
+  "/usr/local/bin/dot-tool",
+  "ring.clear"
+ ],
+ "required": {},
+ "optional": {},
+ "timeout_ms": 8000
+}

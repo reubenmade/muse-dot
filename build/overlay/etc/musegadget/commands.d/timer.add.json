@@ -1,0 +1,28 @@
+{
+ "description": "Add time to a running or ringing timer, or take some off with a negative number. id or label is needed only if there are several.",
+ "exec": [
+  "/usr/local/bin/dot-tool",
+  "timer.add"
+ ],
+ "required": {
+  "seconds": {
+   "type": "integer",
+   "description": "Seconds to add; negative to shorten."
+  }
+ },
+ "optional": {
+  "id": {
+   "type": "integer",
+   "description": "Which one, from the list."
+  },
+  "label": {
+   "type": "string",
+   "description": "Or part of its label."
+  },
+  "all": {
+   "type": "boolean",
+   "description": "true for all of them."
+  }
+ },
+ "timeout_ms": 8000
+}

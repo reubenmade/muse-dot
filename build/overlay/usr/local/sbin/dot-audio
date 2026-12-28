@@ -1,0 +1,21 @@
+#!/bin/sh
+# Mixer routes for doebrite (values from techo5's donut port). usage: dot-audio [mic PGA steps, 0.5 dB each]
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+P=${1:-40}
+s() { amixer -q -c0 cset "name=$1" "$2" || echo "dot-audio: failed: $1 = $2"; }
+# speaker: DL1 -> I2S -> TAS2770, 96 kHz S16 only; ring must stay above 36 KB or the kernel panics
+s 'LINEOUT Ext Amp Switch' 0; s 'HP Ext Amp Switch' 0
+s 'O03 I05 Switch' 1; s 'O04 I06 Switch' 1; s 'O03 I07 Switch' 0; s 'O04 I08 Switch' 0
+s 'INT ADDA O03_O04 Switch' 0; s 'I2S O03_O04 Switch' 1
+s 'Audio Amp Playback Volume' 0; s 'PCM Playback Volume' 255; s 'DAC Playback Volume' 16
+s 'LINEOUT Mux' VOICE_AMP; s 'HPOUT Mux' OPEN
+# echo reference
+s 'O05 I05 Switch' 1; s 'O06 I06 Switch' 1; s 'O05 I07 Switch' 0; s 'O06 I08 Switch' 0
+# microphones
+s 'AIF TX Mux' 0; s 'AIN Mux' 0
+for a in A B; do
+	s "ADC_$a DIF1_L Input Gain" 0; s "ADC_$a DIF1_R Input Gain" 0
+	s "ADC_$a Left Ip Select ADC_$a DIF1_L switch" 1; s "ADC_$a Right Ip Select ADC_$a DIF1_R switch" 1
+	s "ADC_$a Left Mute" 0; s "ADC_$a Right Mute" 0
+	s "ADC_$a MICPGA Volume Ctrl" "$P,$P"
+done

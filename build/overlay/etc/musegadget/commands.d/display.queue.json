@@ -1,0 +1,20 @@
+{
+ "description": "Give the display a queue of things to cycle through on its own, e.g. a morning run of time, temperature, first meeting and open tasks. Replaces the current queue. Anyone in the room can read it: counts, times and temperatures only, never names or message content.",
+ "exec": [
+  "/usr/local/bin/dot-tool",
+  "display.queue"
+ ],
+ "required": {
+  "frames": {
+   "type": "array",
+   "description": "1 to 24 objects: {\"text\": as in display.show, \"seconds\": default 5, \"ring\": optional, as in display.show}."
+  }
+ },
+ "optional": {
+  "repeat": {
+   "type": "integer",
+   "description": "How many times to go through it, default 1."
+  }
+ },
+ "timeout_ms": 8000
+}

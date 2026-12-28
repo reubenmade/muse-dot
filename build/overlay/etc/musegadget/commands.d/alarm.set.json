@@ -1,0 +1,28 @@
+{
+ "description": "Set an alarm on the speaker, in local time. It is stored and sounds on the device itself, even if Muse is offline. Without days or date it rings once, at the next such time.",
+ "exec": [
+  "/usr/local/bin/dot-tool",
+  "alarm.set"
+ ],
+ "required": {
+  "time": {
+   "type": "string",
+   "description": "Local time as \"07:00\" or \"6:30pm\"."
+  }
+ },
+ "optional": {
+  "days": {
+   "type": "array",
+   "description": "To repeat: any of mon tue wed thu fri sat sun, or weekdays, weekends, daily."
+  },
+  "date": {
+   "type": "string",
+   "description": "For one particular day: YYYY-MM-DD. Not with days."
+  },
+  "label": {
+   "type": "string",
+   "description": "What it is for. Never displayed."
+  }
+ },
+ "timeout_ms": 8000
+}

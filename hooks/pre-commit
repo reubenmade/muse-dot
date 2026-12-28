@@ -1,0 +1,14 @@
+#!/bin/sh
+# Refuse secrets, device identity and binaries. Set up with: git config core.hooksPath hooks
+bad=0
+P=/srv/claude/ops/echo/private
+for f in $(git diff --cached --name-only --diff-filter=ACMR); do
+	git show ":$f" | grep -qIE . || { [ -s "$f" ] && { echo "binary: $f"; bad=1; }; }
+	[ "$(git cat-file -s ":$f")" -lt 200000 ] || { echo "too big: $f"; bad=1; }
+	# 02:00:00:00:00:01 is the SDK tests' made-up address
+	git show ":$f" | sed 's/02:00:00:00:00:01//g' | grep -nIE 'mg(st|a|r)_[A-Za-z0-9_-]{20}|BEGIN [A-Z ]*PRIVATE KEY|psk="?[^ "]{8}|gadget-[0-9a-f]{6}|([0-9a-f]{2}:){5}[0-9a-f]{2}|192\.168\.[0-9]+\.[0-9]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' && { echo "looks private: $f"; bad=1; }
+done
+# the actual Wi-Fi name and password, if they can be read here
+c=/srv/claude/ops/echo/nand-backups/device/dot-wifi.conf
+if [ -r $c ]; then sed -nE 's/^[ \t]*(ssid|psk)="?([^"]*)"?.*/\2/p' $c | while read -r w; do git diff --cached | grep -qwF -- "$w" && echo hit; done | grep -q hit && { echo "contains this home's Wi-Fi name or password"; bad=1; }; fi
+[ $bad = 0 ] || { echo "commit refused"; exit 1; }

@@ -1,0 +1,55 @@
+diff --git a/linux/src/musegadget/service.py b/linux/src/musegadget/service.py
+index e253c08..3d2ebd1 100644
+--- a/linux/src/musegadget/service.py
++++ b/linux/src/musegadget/service.py
+@@ -302,12 +302,22 @@ class Backoff:
+         self.floor = 0.0
+ 
+ 
++def _display_name() -> str:
++    """This computer's hostname, or the model name when it has none.
++
++    Linux reports an unset hostname as "(none)", which the Muse app would show
++    as the gadget's name.
++    """
++    name = socket.gethostname()
++    return DEFAULT_MODEL_NAME if name in ("", "(none)") else name
++
++
+ @dataclass
+ class Service:
+     identity: Identity
+     executor: Executor
+     sdk_token: str | None = None
+-    display_name: str = field(default_factory=socket.gethostname)
++    display_name: str = field(default_factory=_display_name)
+     # What the device is (protocols/DEVICE.md). describe() registers these and
+     # sizes the commands with them; guide None leaves out device.guide.
+     model_id: str = DEFAULT_MODEL_ID
+diff --git a/linux/tests/test_service.py b/linux/tests/test_service.py
+index 0898f9d..70329aa 100644
+--- a/linux/tests/test_service.py
++++ b/linux/tests/test_service.py
+@@ -35,6 +35,7 @@ from musegadget import executor as executor_module
+ from musegadget.executor import Account, Executor
+ from musegadget.identity import Identity
+ from musegadget.link_client import (
++    DEFAULT_MODEL_NAME,
+     MAX_CONTROL_MESSAGE_BYTES, MAX_IMAGE_BYTES, REGISTER_ID_BYTES, DeviceDescription, Outcome, encode_message,
+ )
+ from musegadget.noise import ApplicationResponse, ServiceFrame
+@@ -297,6 +298,14 @@ def test_the_service_describes_the_linux_client_with_its_guide():
+     assert len(re.findall(r"^# ", guide, re.M)) == 1
+ 
+ 
++@pytest.mark.parametrize("hostname, name", [
++    ("workshop-pi", "workshop-pi"), ("(none)", DEFAULT_MODEL_NAME), ("", DEFAULT_MODEL_NAME)])
++def test_an_unset_hostname_is_not_the_display_name(monkeypatch, hostname, name):
++    monkeypatch.setattr("musegadget.service.socket.gethostname", lambda: hostname)
++    service = Service(identity=Identity("02:00:00:00:00:01"), executor=Executor(Account.current(), []))
++    assert service.display_name == name
++
++
+ def test_the_service_sizes_drop_ins_with_its_own_model_and_guide():
+     # Drop-ins that overfill the registration budget: big ones, then smaller
+     # and smaller ones that pack what is left down to less than the model can add.

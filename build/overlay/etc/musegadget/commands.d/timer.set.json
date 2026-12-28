@@ -1,0 +1,20 @@
+{
+ "description": "Start a countdown timer on the speaker. It counts and sounds on the device itself, even if Muse is offline. The clock shows the countdown.",
+ "exec": [
+  "/usr/local/bin/dot-tool",
+  "timer.set"
+ ],
+ "required": {
+  "seconds": {
+   "type": "integer",
+   "description": "Length in seconds, 1 to 604800. 10 minutes is 600."
+  }
+ },
+ "optional": {
+  "label": {
+   "type": "string",
+   "description": "What it is for, e.g. \"pasta\". Spoken use only; never displayed."
+  }
+ },
+ "timeout_ms": 8000
+}

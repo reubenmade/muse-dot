@@ -1,0 +1,6 @@
+ro.product.device=doebrite
+ro.product.name=muse-dot
+ro.product.model=muse-dot
+ro.serialno=MUSEDOT
+ro.adb.secure=0
+service.adb.root=1

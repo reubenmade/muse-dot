@@ -1,0 +1,169 @@
+#!/usr/bin/python3
+"""The Dot's face: clock, ring, buttons, and the timers, alarms and display queue (dotcue) that Muse sets."""
+import grp, json, math, os, select, socket, struct, sys, time
+sys.path.insert(0, '/usr/local/lib/dot')
+import dotcue
+os.environ['TZ'] = 'NZST-12NZDT,M9.5.0,M4.1.0/3'; time.tzset()
+C, R = '/sys/bus/i2c/devices/0-0030', '/sys/bus/i2c/devices/0-003f'
+MUTE = '/sys/devices/platform/gpio-privacy/state'
+BASE = [2, 9, 18, 25]
+KEYS = {113: 'mute', 114: 'volume down', 115: 'volume up', 138: 'action'}
+LOOK = {'action': (90, 0, 90)}
+STEPS, VOLFILE, MIX = 20, '/var/lib/dot/volume', '/run/dot/mix.sock'
+
+def put(path, text):
+    with open(path, 'w') as f: f.write(text)
+_last = [None]
+def frame(leds):
+    b = bytes(max(0, min(255, int(v))) for led in leds for v in led)
+    if b != _last[0]: _last[0] = b; put(R + '/frame', b.hex())
+def ring(rgb): frame([rgb] * 12)
+
+class Voice:
+    """What the ring shows for a voice call, from dot_voice.py's messages."""
+    def __init__(self):
+        self.on = self.working = self.spoke = False
+        self.mic = self.spk = 0.0; self.floor = 40.0
+        self.seen = self.loud = self.said = 0.0; self.state = 'idle'
+    def hear(self, msg, now):
+        self.seen = now; w = msg.split()
+        if w[0] == 'wake': self.on, self.working, self.spoke, self.loud, self.said = True, False, False, now, 0.0
+        elif w[0] == 'end': self.on = False
+        elif w[0] == 'working': self.working = True
+        elif w[0] == 'waiting': self.working = self.spoke = False
+        elif w[0] == 'level':
+            mic, spk = float(w[1]), float(w[2])
+            self.spk = max(spk, self.spk * 0.7); self.mic = max(mic, self.mic * 0.7)
+            if spk > 150: self.said = now; self.spoke = False
+            elif now - self.said > 0.5:
+                if mic > max(250, self.floor * 5): self.loud, self.spoke = now, True
+                else: self.floor = min(400.0, self.floor * 0.98 + mic * 0.02)
+    def leds(self, now):
+        # Audio blocks arrive 25 times a second; silence means the voice program stopped.
+        if now - self.seen > 3: self.on = False
+        if not self.on: self.state = 'idle'; return None
+        if now - self.said < 0.4:
+            self.state = 'speaking'; k = 0.15 + 0.85 * min(1, self.spk / 5000)
+            return [(150 * k, 20 * k, 190 * k)] * 12
+        if self.working or (self.spoke and now - self.loud > 0.8):
+            self.state = 'thinking'; head = now * 14 % 12
+            return [(0, 25 * f, 200 * f) for f in (max(0.04, 1 - ((head - i) % 12) / 5) for i in range(12))]
+        self.state = 'listening'
+        k = 0.22 + 0.06 * math.sin(now * 3) + 0.7 * min(1, self.mic / 3000)
+        return [(0, 150 * k, 170 * k)] * 12
+def clock(cells, colon=True):
+    f = [0] * 36
+    if colon: f[16] = f[17] = 0x9b
+    for b, segs in zip(BASE, cells):
+        for s in segs: f[b + 'abcdefg'.index(s)] = 0x9b
+    put(C + '/frame', bytes(f).hex())
+def bright(percent): put(C + '/brightness', '%02x' % round(percent * 255 / 100) * 12)
+def muted():
+    with open(MUTE) as f: return f.read().strip() == '1'
+def log(*a): print(time.strftime('%H:%M:%S'), *a, flush=True)
+
+put(R + '/boot_animation', '0')
+SOCK = '/run/dot-ring.sock'
+if os.path.exists(SOCK): os.unlink(SOCK)
+sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM); sock.bind(SOCK); os.chmod(SOCK, 0o600); sock.setblocking(False)
+fds = {os.open('/dev/input/event%d' % n, os.O_RDONLY | os.O_NONBLOCK): n for n in (1, 3)}
+out = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM); out.setblocking(False)
+def mixer(text):
+    try: out.sendto(text.encode(), MIX); return True
+    except OSError: return False
+os.makedirs(os.path.dirname(VOLFILE), exist_ok=True)
+try: vol = max(0, min(STEPS, int(open(VOLFILE).read())))
+except (OSError, ValueError): vol = 13
+saved, vol_shown, vol_key, vol_next, told = vol, -9.0, 0, 0.0, 0.0
+voice, was, shown, held, state = Voice(), None, None, None, 'idle'
+def nudge(step, now):
+    global vol, vol_shown
+    vol = max(0, min(STEPS, vol + step)); vol_shown = now; mixer('vol %d' % vol)
+def wall():
+    t = time.time(); return t if t > 1.7e9 else None  # no clock chip: wait for the network
+with open('/proc/sys/kernel/random/boot_id') as f: BOOT = f.read().strip()
+cue = dotcue.Cue('/var/lib/dot/cue.json', BOOT, log)
+TOOLSOCK = '/run/dot/tools.sock'
+if os.path.exists(TOOLSOCK): os.unlink(TOOLSOCK)
+tools = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET); tools.bind(TOOLSOCK)
+os.chown(TOOLSOCK, 0, grp.getgrnam('muse').gr_gid); os.chmod(TOOLSOCK, 0o660); tools.listen(8); tools.setblocking(False)
+callers, alert, level = {}, 0, None
+CALL = '/run/dot/call.sock'
+QUICK = ('timer.set', 'timer.add', 'timer.cancel', 'alarm.set', 'alarm.cancel', 'alert.stop', 'alert.snooze', 'display.show',
+         'display.queue', 'display.clear', 'display.brightness', 'ring.set', 'ring.clear')
+def tell_call(text):
+    try: out.sendto(text.encode(), CALL)
+    except OSError: pass
+def answer(data):
+    try:
+        q = json.loads(data); r = cue.call(q['tool'], q.get('args') or {}, time.monotonic(), wall())
+        if q['tool'] == 'display.state': r['microphones'] = 'muted' if was else 'live'
+        log('tool', q['tool'])
+        if voice.on and q['tool'] in QUICK:
+            tell_call('quick'); r['next'] = 'If that was all they asked for, confirm in a few words and end the call. Do not ask if there is anything else.'
+    except dotcue.Bad as e: r = {'error': str(e)}
+    except Exception as e: log('tool failed:', repr(e)[:200]); r = {'error': 'the request could not be handled'}
+    return json.dumps(r).encode()
+log('ready')
+lively = False
+while True:
+    for fd in select.select(list(fds) + [sock, tools] + list(callers), [], [], 0.05 if voice.on or vol_key or lively else 0.25)[0]:
+        if fd is sock:
+            try:
+                while True: voice.hear(sock.recv(64).decode(), time.monotonic())
+            except BlockingIOError: pass
+            continue
+        if fd is tools:
+            c, _ = tools.accept(); c.setblocking(False)
+            if len(callers) < 16: callers[c] = time.monotonic()
+            else: c.close()
+            continue
+        if fd in callers:
+            try:
+                data = fd.recv(65536)
+                if data: fd.send(answer(data))
+            except OSError: pass
+            del callers[fd]; fd.close(); continue
+        data = os.read(fd, 16 * 64)
+        for i in range(0, len(data) - 15, 16):
+            _, _, typ, code, val = struct.unpack('<llHHi', data[i:i + 16])
+            if typ == 1 and val in (0, 1):
+                name = KEYS.get(code, str(code)); log(name, 'down' if val else 'up')
+                if val and cue.ringing and name in ('action', 'volume up', 'volume down'):
+                    if name == 'action': cue.stop(wall()); log('stopped')
+                    else: cue.snooze(time.monotonic(), wall()); log('snoozed')
+                    vol_key = 0; held = None; continue
+                if val and name == 'action':
+                    if voice.on: voice.on = False; tell_call('hangup'); log('hung up')
+                    else: cue.dismiss(wall())
+                step = {'volume up': 1, 'volume down': -1}.get(name, 0)
+                if step and val: vol_key = step; vol_next = time.monotonic() + 0.45; nudge(step, time.monotonic())
+                elif step: vol_key = 0
+                held = name if val and name in LOOK else None
+    now = muted()
+    if now != was: was = now; log('muted' if now else 'live')
+    tick = time.monotonic(); real = wall()
+    for c in [c for c, t0 in callers.items() if tick - t0 > 5]: del callers[c]; c.close()
+    cue.tick(tick, real)
+    if cue.alert() != alert: alert = cue.alert(); mixer('alarm %d' % alert)
+    lively = bool(cue.ringing or cue.queue or cue.look or cue.missed)
+    if vol_key and tick >= vol_next: vol_next = tick + 0.12; nudge(vol_key, tick)
+    leds = voice.leds(tick)
+    # Said again every 2 s, so a restarted mixer picks both up.
+    if voice.state != state or tick - told > 2: told = tick; mixer('vol %d' % vol); mixer('call %d' % voice.on); mixer('alarm %d' % alert)
+    if vol != saved and tick - vol_shown > 3:
+        put(VOLFILE + '.new', str(vol)); os.replace(VOLFILE + '.new', VOLFILE); saved = vol; log('volume', vol)
+    if voice.state != state: state = voice.state; log('voice', state)
+    message = cue.ring(tick, real)
+    if cue.ringing: frame(cue.ring_alarm(tick, was))
+    elif was: ring((120, 0, 0))
+    elif held: ring(LOOK[held])
+    elif tick - vol_shown < 1.5:
+        lit = vol * 12 / STEPS
+        frame([tuple(c * max(0.03, min(1, lit - i)) for c in (90, 90, 90)) for i in range(12)])
+    elif leds: frame(leds)
+    elif message: frame(message)
+    else: ring((0, 0, 0))
+    if cue.bright(real) != level: level = cue.bright(real); bright(level)
+    t = cue.digits(tick, real)
+    if t != shown: clock(*t); shown = t

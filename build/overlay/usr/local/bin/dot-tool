@@ -1,0 +1,11 @@
+#!/usr/bin/python3 -IS
+"""dot-tool NAME < arguments.json: asks dot-panel to run one of its tools and prints the answer."""
+import json, socket, sys
+def fail(why): print(why, file=sys.stderr); sys.exit(1)
+try: args = json.loads(sys.stdin.read() or '{}')
+except ValueError: fail('the arguments are not JSON')
+s = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET); s.settimeout(6)
+try: s.connect('/run/dot/tools.sock'); s.send(json.dumps({'tool': sys.argv[1], 'args': args}).encode()); r = json.loads(s.recv(65536))
+except (OSError, ValueError, IndexError) as e: fail('the display program is not answering (%s)' % type(e).__name__)
+if 'error' in r: fail(r['error'])
+print(json.dumps(r))

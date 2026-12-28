@@ -1,0 +1,10 @@
+{
+ "description": "Stop what is being shown, on the display and ring, and go back to the clock. Timers and alarms are not affected.",
+ "exec": [
+  "/usr/local/bin/dot-tool",
+  "display.clear"
+ ],
+ "required": {},
+ "optional": {},
+ "timeout_ms": 8000
+}

@@ -1,0 +1,17 @@
+::sysinit:/usr/local/sbin/dot-boot
+::respawn:/usr/local/sbin/dot-svc panel
+::respawn:/usr/local/sbin/dot-svc mixer
+::respawn:/usr/local/sbin/dot-svc usb
+::respawn:/usr/local/sbin/dot-svc wifi
+::respawn:/usr/local/sbin/dot-svc dhcp
+::respawn:/usr/local/sbin/dot-svc time
+::respawn:/usr/local/sbin/dot-svc dbus
+::respawn:/usr/local/sbin/dot-svc ssh
+::respawn:/usr/local/sbin/dot-svc avahi
+::respawn:/usr/local/sbin/dot-svc airplay
+::respawn:/usr/local/sbin/dot-svc bt
+::respawn:/usr/local/sbin/dot-svc muse
+::respawn:/usr/local/sbin/dot-svc voice
+::respawn:/usr/local/sbin/dot-svc health
+::ctrlaltdel:/sbin/reboot
+::shutdown:/bin/sync

@@ -1,0 +1,10 @@
+{
+ "description": "Silence whatever is ringing now. Repeating alarms stay set for next time. If nothing is ringing, clears the missed-alarm light.",
+ "exec": [
+  "/usr/local/bin/dot-tool",
+  "alert.stop"
+ ],
+ "required": {},
+ "optional": {},
+ "timeout_ms": 8000
+}

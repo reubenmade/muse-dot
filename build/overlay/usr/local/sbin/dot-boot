@@ -1,0 +1,21 @@
+#!/bin/sh
+# One-time start-up, before the services in /etc/inittab. The initramfs has moved /dev, /proc and /sys here.
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+exec > /dev/kmsg 2>&1
+mount -t tmpfs -o mode=0755,size=8m tmpfs /run
+mount -t tmpfs -o mode=1777,size=24m tmpfs /tmp
+mount -t tmpfs -o mode=0755,size=8m tmpfs /var/log
+mkdir -p /dev/pts /dev/shm /run/dbus /run/dot /run/wpa /run/avahi-daemon
+mkdir -p -m 700 /run/musegadget /var/lib/musegadget
+grep -q ' /dev/pts ' /proc/mounts || mount -t devpts devpts /dev/pts
+mount -t tmpfs -o mode=1777,size=4m tmpfs /dev/shm
+echo /sbin/mdev > /proc/sys/kernel/hotplug
+mdev -s
+hostname -F /etc/hostname
+ip link set lo up
+S=/var/lib/dot/seed; [ -s $S ] && cat $S > /dev/urandom
+head -c 512 /dev/urandom > $S.new && chmod 600 $S.new && mv -f $S.new $S
+dbus-uuidgen --ensure
+echo "pullen 108 0" > /sys/devices/platform/soc/1000b000.pinctrl/mt_gpio
+echo 4 4 1 7 > /proc/sys/kernel/printk
+echo "muse-dot: started $(cat /etc/dot-release) at $(cut -d' ' -f1 /proc/uptime) s"

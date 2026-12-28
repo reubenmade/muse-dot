@@ -1,0 +1,10 @@
+{
+ "description": "Alarms with their next time, and any missed.",
+ "exec": [
+  "/usr/local/bin/dot-tool",
+  "alarm.list"
+ ],
+ "required": {},
+ "optional": {},
+ "timeout_ms": 8000
+}

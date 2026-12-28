@@ -1,0 +1,10 @@
+{
+ "description": "What the speaker is showing now, its clock, brightness, whether its microphones are muted, and how many timers and alarms it has.",
+ "exec": [
+  "/usr/local/bin/dot-tool",
+  "display.state"
+ ],
+ "required": {},
+ "optional": {},
+ "timeout_ms": 8000
+}

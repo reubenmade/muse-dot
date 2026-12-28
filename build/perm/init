@@ -1,0 +1,170 @@
+#!/sbin/busybox sh
+# Muse Dot initramfs: boots Alpine from the UBIFS volume system_a, or stays up as a root ADB rescue.
+# Setup and ADB code from echo-mt8167-installer's RAM recovery init.
+# Sets up proc/sys/dev, BusyBox applets, MTD/UBI nodes, and root ADB over USB FunctionFS.
+set -u
+
+export PATH=/sbin:/bin:/usr/bin:/system/bin
+
+/sbin/busybox mkdir -p /proc /sys /dev /tmp /bin /usr/bin /system/bin /etc /mnt /data /cache /persist /system
+/sbin/busybox --install -s /bin
+/sbin/busybox ln -sf /sbin/busybox /sbin/sh
+/sbin/busybox ln -sf /sbin/busybox /system/bin/sh
+/sbin/busybox ln -sf /sbin/busybox /sbin/sha256sum
+
+# Some stock MT8167 kernels have no devtmpfs. Create essential nodes first so
+# later shell redirections cannot turn /dev/null into a regular file.
+for spec in "null 666 1 3" "zero 666 1 5" "full 666 1 7" "random 666 1 8" "urandom 666 1 9" "kmsg 600 1 11" "ptmx 666 5 2" "console 600 5 1"; do
+    set -- $spec
+    if [ ! -c "/dev/$1" ]; then
+        /sbin/busybox rm -f "/dev/$1"
+        /sbin/busybox mknod -m "$2" "/dev/$1" c "$3" "$4"
+    fi
+done
+
+mount -t proc proc /proc 2>/dev/null || true
+mount -t sysfs sysfs /sys 2>/dev/null || true
+mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
+mkdir -p /dev/pts /dev/mtd /dev/block /dev/usb-ffs /dev/usb-ffs/adb
+mount -t devpts devpts /dev/pts 2>/dev/null || true
+mount -t tmpfs -o mode=0755 tmpfs /tmp 2>/dev/null || true
+
+# Create canonical MTD character device nodes directly at /dev/mtd/mtdN so
+# readlink -f /dev/crumpet/mtd/<name> resolves to /dev/mtd/mtdN (required by
+# crumpet-mtd / crumpet-bootchain / crumpet-rollback-mtd). Also keep /dev/mtdN.
+for link in /sys/class/mtd/mtd[0-9]*; do
+    [ -e "$link" ] || continue
+    base=${link##*/}
+    case "$base" in
+        *ro) continue ;;
+    esac
+    [ -r "$link/dev" ] || continue
+    devnum=$(/sbin/busybox cat "$link/dev")
+    major=${devnum%%:*}
+    minor=${devnum##*:}
+    if [ ! -c "/dev/mtd/$base" ]; then
+        /sbin/busybox rm -f "/dev/mtd/$base"
+        /sbin/busybox mknod -m 600 "/dev/mtd/$base" c "$major" "$minor" || true
+    fi
+    if [ ! -c "/dev/$base" ]; then
+        /sbin/busybox mknod -m 600 "/dev/$base" c "$major" "$minor" || true
+    fi
+done
+
+# Detect slot_suffix, readonly flag, and device model from /proc/cmdline and device-tree.
+slot_suffix="_b"
+readonly_mode="0"
+for tok in $(cat /proc/cmdline 2>/dev/null); do
+    case "$tok" in
+        androidboot.slot_suffix=*) slot_suffix=${tok#androidboot.slot_suffix=} ;;
+        echo.readonly=1) readonly_mode="1" ;;
+    esac
+done
+
+device_name="crumpet"
+if [ -r /proc/device-tree/compatible ]; then
+    compat=$(tr '\0' ' ' < /proc/device-tree/compatible 2>/dev/null || true)
+    case "$compat" in
+        *doebrite*) device_name="doebrite" ;;
+        *crumpet*) device_name="crumpet" ;;
+    esac
+fi
+
+cat > /etc/recovery.prop <<EOF
+ro.product.device=${device_name}
+ro.product.name=${device_name}
+ro.product.model=${device_name}-recovery
+ro.product.brand=Amazon
+ro.build.product=${device_name}
+ro.hardware=mt8167
+ro.serialno=0123456789ABCDEF
+ro.boot.slot_suffix=${slot_suffix}
+ro.echo.recovery=mini-1
+ro.echo.readonly=${readonly_mode}
+ro.adb.secure=0
+service.adb.root=1
+EOF
+
+
+say() { echo "muse-dot init: $*" > /dev/kmsg; echo "$(cut -d' ' -f1 /proc/uptime) $*" >> /tmp/boot.log; }
+TRIES_MAX=3
+CONTAINERS=
+attach() { # RAM boots carry no ubi.mtd=; a flash boot has the volumes attached by the kernel already
+	[ -n "$CONTAINERS" ] && return
+	CONTAINERS=1
+	/sbin/sh /sbin/crumpet-storage.sh --init || say "storage init: $(tail -1 /tmp/crumpet-storage.log)"
+}
+sysvol() {
+	for d in /sys/class/ubi/ubi*_*; do
+		[ "$(cat $d/name 2>/dev/null)" = system_a ] || continue
+		v=${d##*/}
+		[ -c /dev/$v ] || { n=$(cat $d/dev); mknod -m 600 /dev/$v c ${n%%:*} ${n##*:}; }
+		echo $v; return 0
+	done
+	return 1
+}
+boot_system() {
+	v=$(sysvol) || { say "no system_a volume"; return 1; }
+	mkdir -p /newroot
+	mount -t ubifs -o noatime,compr=zlib /dev/$v /newroot 2>/tmp/mount.err || mount -t ubifs -o noatime /dev/$v /newroot 2>/tmp/mount.err ||
+		{ say "system_a would not mount: $(cat /tmp/mount.err)"; return 1; }
+	if [ ! -e /newroot/etc/dot-release ] || [ ! -L /newroot/sbin/init ]; then say "system_a holds no Muse Dot system"; umount /newroot; return 1; fi
+	s=/newroot/var/lib/dot; mkdir -p $s
+	n=$(cat $s/tries 2>/dev/null); case "$n" in ''|*[!0-9]*) n=0 ;; esac
+	if [ "$n" -ge $TRIES_MAX ] || [ -e $s/rescue ]; then
+		say "rescue: tries=$n marker=$([ -e $s/rescue ] && echo yes || echo no)"
+		rm -f $s/rescue; echo 0 > $s/tries; sync; umount /newroot; return 1
+	fi
+	echo $((n + 1)) > $s/tries.new && mv -f $s/tries.new $s/tries; sync
+	say "starting $(cat /newroot/etc/dot-release), try $((n + 1)) of $TRIES_MAX"
+	umount /dev/usb-ffs/adb /dev/pts 2>/dev/null
+	mkdir -p /newroot/dev /newroot/proc /newroot/sys
+	for m in dev sys proc; do mount --move /$m /newroot/$m; done
+	exec /sbin/busybox switch_root /newroot /sbin/init
+	echo "muse-dot init: switch_root failed" > /newroot/dev/kmsg
+	return 1
+}
+usb_adb() {
+# Configure MT8167 USB peripheral mode + android_usb FunctionFS for ADB.
+# Sysfs string writes must not include a trailing newline (otherwise the ADB
+# serial and USB product string carry embedded LF bytes).
+[ -w /sys/devices/platform/mt_usb/cmode ] && printf '%s' 1 > /sys/devices/platform/mt_usb/cmode
+mount -t functionfs adb /dev/usb-ffs/adb 2>/dev/null || true
+
+USB_SYS="/sys/class/android_usb/android0"
+if [ -d "$USB_SYS" ]; then
+    printf '%s' 0 > "$USB_SYS/enable" 2>/dev/null || true
+    printf '%s' 18D1 > "$USB_SYS/idVendor" 2>/dev/null || true
+    printf '%s' D001 > "$USB_SYS/idProduct" 2>/dev/null || true
+    [ -w "$USB_SYS/f_ffs/aliases" ] && printf '%s' adb > "$USB_SYS/f_ffs/aliases" 2>/dev/null || true
+    printf '%s' adb > "$USB_SYS/functions" 2>/dev/null || true
+    printf '%s' "Amazon" > "$USB_SYS/iManufacturer" 2>/dev/null || true
+    printf '%s' "${device_name}-recovery" > "$USB_SYS/iProduct" 2>/dev/null || true
+    printf '%s' "0123456789ABCDEF" > "$USB_SYS/iSerial" 2>/dev/null || true
+fi
+
+	/sbin/adbd --device_banner=recovery &
+	adbd_pid=$!
+	sleep 1
+	printf '%s' 1 > "$USB_SYS/enable"
+}
+
+# A RAM boot (fastboot) waits for the installer; a flash boot goes straight to the system.
+# In rescue, `touch /tmp/go` tries the system without a reboot.
+case " $(cat /proc/cmdline) " in
+	*" androidboot.mode=recovery "*) say "RAM boot: waiting for the installer" ;;
+	*) boot_system ;;
+esac
+say "rescue: root ADB over USB"
+attach
+while true; do
+	usb_adb
+	while [ ! -e /tmp/go ] && kill -0 $adbd_pid 2>/dev/null; do sleep 1; done
+	if [ -e /tmp/go ]; then
+		rm -f /tmp/go; sleep 1
+		printf '%s' 0 > "$USB_SYS/enable"; kill $adbd_pid 2>/dev/null; wait $adbd_pid
+		boot_system
+	else
+		printf '%s' 0 > "$USB_SYS/enable"; sleep 2
+	fi
+done

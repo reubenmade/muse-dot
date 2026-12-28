@@ -1,0 +1,15 @@
+{
+ "description": "Snooze whatever is ringing now: 9 minutes for an alarm, 1 for a timer, unless minutes is given.",
+ "exec": [
+  "/usr/local/bin/dot-tool",
+  "alert.snooze"
+ ],
+ "required": {},
+ "optional": {
+  "minutes": {
+   "type": "integer",
+   "description": "Minutes, 1 to 120."
+  }
+ },
+ "timeout_ms": 8000
+}

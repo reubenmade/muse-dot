@@ -1,0 +1,10 @@
+{
+ "description": "Running timers with time remaining, and any missed.",
+ "exec": [
+  "/usr/local/bin/dot-tool",
+  "timer.list"
+ ],
+ "required": {},
+ "optional": {},
+ "timeout_ms": 8000
+}

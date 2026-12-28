@@ -1,0 +1,27 @@
+{
+ "description": "Light the ring for a while. Give color or leds.",
+ "exec": [
+  "/usr/local/bin/dot-tool",
+  "ring.set"
+ ],
+ "required": {},
+ "optional": {
+  "color": {
+   "type": "string",
+   "description": "A colour: red green blue white amber orange yellow cyan purple pink, or #rrggbb."
+  },
+  "leds": {
+   "type": "array",
+   "description": "Or 12 colours, one per light."
+  },
+  "effect": {
+   "type": "string",
+   "description": "solid (default), pulse, blink, spin, or drain, which empties over the time given."
+  },
+  "seconds": {
+   "type": "integer",
+   "description": "How long, default 10."
+  }
+ },
+ "timeout_ms": 8000
+}

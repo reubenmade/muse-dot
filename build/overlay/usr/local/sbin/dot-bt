@@ -1,0 +1,14 @@
+#!/bin/sh
+# Bluetooth for pairing: radio driver, btbridge (/dev/stpbt -> hci0), then BlueZ in the foreground.
+M=/lib/dotmods
+[ -e /dev/stpbt ] || insmod $M/btmtksdio.ko
+n=0; while [ $n -lt 10 ] && [ ! -e /dev/stpbt ]; do mdev -s; sleep 1; n=$((n + 1)); done
+for m in cmac bluetooth hci_vhci rfcomm; do grep -q "^$m " /proc/modules || insmod $M/$m.ko; done
+[ -e /dev/vhci ] || mknod -m 600 /dev/vhci c 10 137
+b=$(cat /proc/idme/bt_mac_addr /proc/device-tree/idme/bt_mac_addr/value 2>/dev/null | tr -d '\000 :\n' | tr A-F a-f | grep -oE '^[0-9a-f]{12}')
+[ -n "$b" ] || b=$(sed 's/://g; s/^../02/' /sys/class/net/wlan0/address)
+btbridge -bdaddr "$b" -max-feature-page 1 -accept-as-peripheral & bridge=$!
+trap 'kill $bridge' EXIT
+n=0; while [ $n -lt 15 ] && [ ! -d /sys/class/bluetooth/hci0 ]; do sleep 1; n=$((n + 1)); done
+( sleep 4; { sleep 5 & } | timeout 6 btmgmt power on ) &
+/usr/lib/bluetooth/bluetoothd -n --noplugin=input,hog,network,sap,battery

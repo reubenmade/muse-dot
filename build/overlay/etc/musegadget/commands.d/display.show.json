@@ -1,0 +1,24 @@
+{
+ "description": "Show something on the 4-digit clock display for a while, then go back to the clock. Anyone in the room can read it: counts, times and temperatures only, never names or message content.",
+ "exec": [
+  "/usr/local/bin/dot-tool",
+  "display.show"
+ ],
+ "required": {
+  "text": {
+   "type": "string",
+   "description": "Up to 4 characters fit; up to 32 scroll. Digits, 12:30, - _ = ? \u00b0 and letters except K M V W X. Or live: @time @date @timer."
+  }
+ },
+ "optional": {
+  "seconds": {
+   "type": "integer",
+   "description": "How long, default 10."
+  },
+  "ring": {
+   "type": "string",
+   "description": "Ring light as \"colour\" or \"colour effect\", e.g. \"green\" or \"amber pulse\". Colours: red green blue white amber orange yellow cyan purple pink off, or #rrggbb. Effects: solid pulse blink spin drain."
+  }
+ },
+ "timeout_ms": 8000
+}

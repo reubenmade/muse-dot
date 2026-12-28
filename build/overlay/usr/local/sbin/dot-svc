@@ -1,0 +1,70 @@
+#!/bin/sh
+# dot-svc NAME: one service, in the foreground; busybox init starts it again whenever it stops.
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root PYTHONUNBUFFERED=1
+sleep 1
+exec >> /var/log/$1.log 2>&1 < /dev/null
+echo "--- $(date '+%F %T') $1 starting"
+until_ok() { n=$1; shift; while [ $n -gt 0 ]; do "$@" > /dev/null 2>&1 && return 0; sleep 1; n=$((n - 1)); done; return 1; }
+online() { ip -4 route show default | grep -q wlan0 && [ "$(date +%Y)" -ge 2026 ]; }
+idme() { for p in /proc/idme/$1 /proc/device-tree/idme/$1/value; do [ -r $p ] && { tr -d '\000 :\n' < $p | grep -E '^[0-9a-fA-F]{12}$'; return; }; done; }
+M=/lib/dotmods
+case "$1" in
+usb) # root ADB on the debug pads: physical access only
+	U=/sys/class/android_usb/android0; mkdir -p /dev/usb-ffs/adb
+	printf 1 > /sys/devices/platform/mt_usb/cmode
+	grep -q ' /dev/usb-ffs/adb ' /proc/mounts || mount -t functionfs adb /dev/usb-ffs/adb
+	printf 0 > $U/enable; printf 18D1 > $U/idVendor; printf D001 > $U/idProduct
+	printf adb > $U/f_ffs/aliases; printf adb > $U/functions
+	printf Muse > $U/iManufacturer; printf muse-dot > $U/iProduct; printf MUSEDOT > $U/iSerial
+	adbd --device_banner=recovery & p=$!
+	sleep 1; printf 1 > $U/enable; wait $p ;;
+wifi)
+	while [ "$(cut -d. -f1 /proc/uptime)" -lt 15 ]; do sleep 1; done
+	if [ ! -e /sys/class/net/wlan0 ]; then
+		grep -q ^wlan_mt76x8_sdio_prealloc /proc/modules || insmod $M/wlan_mt76x8_sdio_prealloc.ko
+		insmod $M/wlan_mt76x8_sdio.ko
+		until_ok 30 test -e /sys/class/net/wlan0 || exit 1
+		a=$(idme mac_addr); [ -n "$a" ] && { ip link set wlan0 down; ip link set wlan0 address "$(echo $a | sed 's/../&:/g; s/:$//')"; }
+	fi
+	ip link set wlan0 up
+	exec wpa_supplicant -i wlan0 -D nl80211 -c /etc/dot-wifi.conf ;;
+dhcp) until_ok 3600 test -e /sys/class/net/wlan0; exec udhcpc -f -i wlan0 -B -x hostname:muse-dot -t 5 -T 3 -A 10 ;;
+time) until_ok 3600 sh -c 'ip -4 route show default | grep -q wlan0'; exec ntpd -n -p pool.ntp.org ;;
+ssh)
+	mkdir -p /etc/dropbear
+	[ -s /etc/dropbear/key ] || dropbearkey -t ed25519 -f /etc/dropbear/key
+	exec dropbear -F -E -s -r /etc/dropbear/key ;;
+dbus) rm -f /run/dbus/system_bus_socket; exec dbus-daemon --system --nofork --nopidfile ;;
+panel) exec python3 /usr/local/sbin/dot-panel ;;
+mixer)
+	until_ok 30 test -e /dev/snd/pcmC0D6p; dot-audio
+	( sleep 2; chown root:shairport /run/dot/music ) &
+	exec dot-pcm mix ;;
+avahi) until_ok 60 test -S /run/dbus/system_bus_socket; rm -f /run/avahi-daemon/pid; exec avahi-daemon --no-chroot --no-rlimits ;;
+airplay) until_ok 60 test -S /run/avahi-daemon/socket; until_ok 60 test -p /run/dot/music; sleep 2; exec su -s /bin/sh shairport -c 'exec shairport-sync' ;;
+bt) # needed only for pairing with the Muse app
+	[ -s /var/lib/musegadget/pairing.json ] && exec sleep 86400
+	until_ok 120 test -e /sys/class/net/wlan0; exec dot-bt ;;
+muse)
+	until_ok 3600 online
+	if [ ! -s /var/lib/musegadget/pairing.json ]; then
+		until_ok 120 test -d /sys/class/bluetooth/hci0; sleep 6
+		musegadget pair --timeout 3600; exit
+	fi
+	exec musegadget run --run-as muse ;;
+voice)
+	until_ok 3600 test -s /var/lib/musegadget/pairing.json
+	until_ok 3600 grep -q 'registered with the Muse' /var/log/muse.log
+	exec dot-voice ;;
+health)
+	# A start counts as good once the panel and the mixer have stayed up; three bad ones in a row mean rescue.
+	T=/var/lib/dot/tries
+	while :; do
+		sleep 30
+		if [ "$(cut -d. -f1 /proc/uptime)" -gt 90 ] && [ "$(cat $T)" != 0 ] && pgrep -f sbin/dot-panel > /dev/null && pgrep -f 'dot-pcm mix' > /dev/null; then
+			echo 0 > $T.new && mv -f $T.new $T; sync; echo "start-up confirmed good"
+		fi
+		for f in /var/log/*.log; do [ "$(wc -c < $f)" -gt 400000 ] && { tail -c 100000 $f > /tmp/trim && cat /tmp/trim > $f; }; done
+	done ;;
+*) echo "unknown service"; sleep 3600 ;;
+esac
