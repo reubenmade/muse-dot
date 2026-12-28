@@ -205,10 +205,11 @@ class Cue:
         if x['kind'] == 'alarm' and x['days'] and wall is not None: x['due'] = next_time(x['at'], x['days'], wall); x['snoozed'] = False
         else: self.items.remove(x)
     # ---- buttons (and the same things asked for by voice) ----
-    def stop(self, wall):
-        """Silence whatever is ringing."""
+    def stop(self, wall, kind=None):
+        """Silence whatever is ringing, or only the timers or alarms."""
         n = 0
         for i in list(self.ringing):
+            if kind and self.find(i)['kind'] != kind: continue
             self.finish(self.find(i), wall); n += 1
         if n: self.save()
         return n
@@ -220,6 +221,9 @@ class Cue:
             else: x['due'], x['snoozed'] = wall + s, True
         if n: self.save()
         return n
+    def tap(self, mono, wall):
+        """A tap on the top: timers stop, alarms snooze."""
+        return self.stop(wall, 'timer') + self.snooze(mono, wall)
     def dismiss(self, wall):
         """The Action button: silence, else clear a message, else clear the missed note. False if there was nothing to do."""
         if self.stop(wall): return True

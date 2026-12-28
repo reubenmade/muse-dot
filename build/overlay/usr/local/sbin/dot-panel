@@ -2,7 +2,7 @@
 """The Dot's face: clock, ring, buttons, and the timers, alarms and display queue (dotcue) that Muse sets."""
 import grp, json, math, os, select, socket, struct, sys, time
 sys.path.insert(0, '/usr/local/lib/dot')
-import dotcue, muselook
+import dotcue, dottap, muselook
 os.environ['TZ'] = 'NZST-12NZDT,M9.5.0,M4.1.0/3'; time.tzset()
 C, R = '/sys/bus/i2c/devices/0-0030', '/sys/bus/i2c/devices/0-003f'
 MUTE = '/sys/devices/platform/gpio-privacy/state'
@@ -59,6 +59,7 @@ if os.path.exists(TOOLSOCK): os.unlink(TOOLSOCK)
 tools = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET); tools.bind(TOOLSOCK)
 os.chown(TOOLSOCK, 0, grp.getgrnam('muse').gr_gid); os.chmod(TOOLSOCK, 0o660); tools.listen(8); tools.setblocking(False)
 callers, alert, level = {}, 0, None
+tap = dottap.Tap(log)
 CALL = '/run/dot/call.sock'
 QUICK = ('timer.set', 'timer.add', 'timer.cancel', 'alarm.set', 'alarm.cancel', 'alert.stop', 'alert.snooze', 'display.show',
          'display.queue', 'display.clear', 'display.brightness', 'ring.set', 'ring.clear', 'sound.tune')
@@ -84,7 +85,7 @@ def answer(data):
 log('ready')
 lively = False
 while True:
-    for fd in select.select(list(fds) + [sock, tools] + list(callers), [], [], 0.05 if voice.on or vol_key or lively else 0.25)[0]:
+    for fd in select.select(list(fds) + [sock, tools] + list(callers) + ([tap.fd] if tap.fd is not None else []), [], [], 0.05 if voice.on or vol_key or lively else 0.25)[0]:
         if fd is sock:
             try:
                 while True: voice.hear(sock.recv(64).decode(), time.monotonic())
@@ -95,6 +96,7 @@ while True:
             if len(callers) < 16: callers[c] = time.monotonic()
             else: c.close()
             continue
+        if fd == tap.fd: tap.read(time.monotonic(), vol); continue
         if fd in callers:
             try:
                 data = fd.recv(65536)
@@ -105,7 +107,7 @@ while True:
         for i in range(0, len(data) - 15, 16):
             _, _, typ, code, val = struct.unpack('<llHHi', data[i:i + 16])
             if typ == 1 and val in (0, 1):
-                name = KEYS.get(code, str(code)); log(name, 'down' if val else 'up')
+                name = KEYS.get(code, str(code)); log(name, 'down' if val else 'up'); tap.button(time.monotonic())
                 if val and cue.ringing and name in ('action', 'volume up', 'volume down'):
                     if name == 'action': cue.stop(wall()); log('stopped')
                     else: cue.snooze(time.monotonic(), wall()); log('snoozed')
@@ -122,6 +124,9 @@ while True:
     tick = time.monotonic(); real = wall()
     for c in [c for c, t0 in callers.items() if tick - t0 > 5]: del callers[c]; c.close()
     cue.tick(tick, real)
+    if cue.ringing: tap.start(tick)
+    if tap.tapped(tick): log('tapped', tap.judge.peak); cue.tap(tick, real)
+    if not cue.ringing: tap.stop()
     if cue.alert() != alert: alert = cue.alert(); mixer('alarm %d' % alert)
     lively = bool(cue.ringing or cue.queue or cue.look or cue.missed or voice.moving(tick) or tick - vol_shown < 1.5)
     if vol_key and tick >= vol_next: vol_next = tick + 0.12; nudge(vol_key, tick)

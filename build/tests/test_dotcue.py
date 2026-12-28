@@ -54,6 +54,10 @@ class T(unittest.TestCase):
     def test_give_up(s):
         s.do('alarm.set', time='07:00'); due = at(2026, 12, 29, 7); s.c.tick(0, due); s.c.tick(599, due + 599); s.assertTrue(s.c.ringing); s.c.tick(601, due + 601); s.assertFalse(s.c.ringing); s.assertEqual(len(s.c.missed), 1)
         s.c.tick(700, due + 90000); s.assertEqual(s.c.missed, [])
+    def test_tap(s):
+        due = at(2026, 12, 29, 7); s.assertEqual(s.c.tap(0, due - 60), 0)
+        s.do('alarm.set', 0, due - 60, time='07:00'); s.do('timer.set', 0, due - 5, seconds=5); s.c.tick(5, due); s.assertEqual(len(s.c.ringing), 2)
+        s.assertEqual(s.c.tap(6, due + 1), 2); s.assertFalse(s.c.ringing); s.assertEqual([x['kind'] for x in s.c.items], ['alarm']); s.assertTrue(s.c.items[0]['snoozed'])
     def test_snooze(s):
         s.do('alarm.set', time='07:00', days='daily'); due = at(2026, 12, 29, 7); s.c.tick(0, due); s.assertEqual(s.c.snooze(3, due + 3), 1); s.assertFalse(s.c.alert())
         s.c.tick(542, due + 542); s.assertFalse(s.c.ringing); s.c.tick(544, due + 544); s.assertTrue(s.c.ringing); s.c.stop(due + 545); s.assertEqual(s.c.items[0]['due'], due + 86400)

@@ -4,6 +4,7 @@ An Echo Dot 3 with clock (`doebrite`, MT8167) running Alpine Linux as its own [M
 
 - "Hey Muse" wake word on the device, live voice calls, and calls that end by themselves
 - Timers and alarms that ring without Muse or the internet
+- Tap the top while it rings: a timer stops, an alarm snoozes (motion sensor, read only while ringing)
 - Clock, display queue and light ring that Muse can drive through 16 tools
 - AirPlay speaker (classic AirPlay), volume buttons, hardware mute
 - Starts by itself after a power cut
@@ -17,6 +18,7 @@ This unit was unlocked with [echo-mt8167-installer](https://github.com/Devily020
 | `build/overlay/` | Files laid over the Alpine root: our programs and config |
 | `.../sbin/dot-panel` | Clock, ring, buttons; answers the tools |
 | `.../lib/dot/dotcue.py` | Timers, alarms, display queue. Logic only, so it can be tested anywhere |
+| `.../lib/dot/dottap.py` | Tap detection from the motion sensor |
 | `.../opt/muse/dot_voice.py` | Wraps the SDK's voice call: ring states and hang-up rules |
 | `.../opt/muse/sounddevice.py` | Stand-in for PortAudio |
 | `.../sbin/dot-svc`, `etc/inittab` | Every service, restarted by BusyBox init |
