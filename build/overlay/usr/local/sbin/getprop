@@ -1,4 +1,8 @@
 #!/sbin/sh
+# From the recovery in echo-mt8167-installer: https://github.com/Devily0204/echo-mt8167-installer
+# That project had no overall licence when this was written (v1.0.4), so this remains its author's work and
+# no licence is granted for it here. See NOTICE.md.
+#
 # Minimal getprop implementation backed by /etc/recovery.prop.
 PROP_FILE="/etc/recovery.prop"
 [ -r "$PROP_FILE" ] || exit 0

@@ -60,6 +60,15 @@ Never commit the NAND backup, the Wi-Fi config, the SDK token or `pairing.json`.
 
 Keep the debug pad wires. They are the only way back in if both slots fail.
 
+## Credits and licence
+
+Two files are derived from [echo-mt8167-installer](https://github.com/Devily0204/echo-mt8167-installer), which had no overall licence when we used it (v1.0.4):
+
+- `build/perm/init`: its setup and USB ADB code, with our own boot logic
+- `build/overlay/usr/local/sbin/getprop`
+
+Those parts remain their author's work, and no licence is granted for them here. Other credits are in [NOTICE.md](NOTICE.md). The rest of this repo has no licence chosen yet.
+
 ## Security
 
 - USB on the debug pads gives root without a password. SSH takes one key only.

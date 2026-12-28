@@ -1,6 +1,6 @@
 # Upstream drafts
 
-**Nothing here has been sent.** Each needs Reuben's OK first. Checked on 2026-12-28.
+**Nothing here has been sent.** These are drafts. Checked on 2026-12-28.
 
 | Where | What | How sure | Files |
 |---|---|---|---|

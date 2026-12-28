@@ -1,6 +1,11 @@
 #!/sbin/busybox sh
 # Muse Dot initramfs: boots Alpine from the UBIFS volume system_a, or stays up as a root ADB rescue.
-# Setup and ADB code from echo-mt8167-installer's RAM recovery init.
+#
+# Derived from the RAM recovery init in echo-mt8167-installer (setup and ADB code), changed for this project:
+#   https://github.com/Devily0204/echo-mt8167-installer
+# That project had no overall licence when this was written (v1.0.4), so the original parts remain its
+# author's and no licence is granted for them here. See NOTICE.md.
+#
 # Sets up proc/sys/dev, BusyBox applets, MTD/UBI nodes, and root ADB over USB FunctionFS.
 set -u
 

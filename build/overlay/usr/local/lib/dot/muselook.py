@@ -7,7 +7,7 @@ import math
 VIOLET, LAVENDER = (140, 30, 255), (140, 80, 255)
 BLUE, MAGENTA, MINT = (20, 105, 255), (200, 20, 255), (20, 255, 105)
 AMBER, RED, DARK = (255, 95, 8), (120, 0, 0), (0, 0, 0)
-TOP = 5  # the light at the back. Light 0 is at the front left (seen by Reuben) and they run clockwise from above (techo5), so the front is about 11
+TOP = 5  # the light at the back. Light 0 is at the front left (checked by eye) and they run clockwise from above (techo5), so the front is about 11
 N = 12
 
 def mix(a, b, k): k = max(0.0, min(1.0, k)); return tuple(x + (y - x) * k for x, y in zip(a, b))
