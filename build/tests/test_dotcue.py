@@ -110,8 +110,8 @@ class T(unittest.TestCase):
         s.assertEqual(len(commands.load(Path(d))), len(dotcue.TOOLS) + 1)
 class Sound(unittest.TestCase):
     def test_change(s):
-        flat = dotcue.sound_state('/nonexistent'); s.assertEqual(flat, {'tuning': True, 'bass': 0, 'mid': 0, 'treble': 0})
-        n = dotcue.sound_change(flat, {'bass': 3, 'tuning': False}); s.assertEqual((n['bass'], n['treble'], n['tuning'], flat['bass']), (3, 0, False, 0))
+        flat = dotcue.sound_state('/nonexistent'); s.assertEqual(flat, {'tuning': True, 'bass': -1, 'mid': 0, 'treble': 0})
+        n = dotcue.sound_change(flat, {'bass': 3, 'tuning': False}); s.assertEqual((n['bass'], n['treble'], n['tuning'], flat['bass']), (3, 0, False, -1))
         for bad in ({'bass': 7}, {'treble': 'x'}, {'tuning': 1}, {'mid': float('nan')}): s.assertRaises(dotcue.Bad, dotcue.sound_change, flat, bad)
 
 if __name__ == '__main__': unittest.main()

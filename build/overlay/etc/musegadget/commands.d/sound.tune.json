@@ -12,7 +12,7 @@
   },
   "bass": {
    "type": "integer",
-   "description": "-6 to 6 dB, 0 is normal."
+   "description": "-6 to 6 dB, -1 is normal."
   },
   "mid": {
    "type": "integer",

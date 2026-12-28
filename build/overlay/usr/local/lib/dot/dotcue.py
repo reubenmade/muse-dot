@@ -38,7 +38,7 @@ def sound_change(now, args):
     for k in TONES: new[k] = int(round(number(args, k, now[k], -6, 6)))
     return new
 def sound_state(path):
-    flat = {'tuning': True, 'bass': 0, 'mid': 0, 'treble': 0}
+    flat = {'tuning': True, 'bass': -1, 'mid': 0, 'treble': 0}  # bass picked by ear
     try:
         with open(path) as f: return sound_change(flat, json.load(f))
     except (OSError, ValueError, TypeError, Bad): return flat

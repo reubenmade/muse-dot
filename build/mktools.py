@@ -34,7 +34,7 @@ T = {
  'ring.set': ('Light the ring for a while. Give color or leds.', {},
    {'color': S('A colour: red green blue white amber orange yellow cyan purple pink, or #rrggbb.'), 'leds': A('Or 12 colours, one per light.'), 'effect': S('solid (default), pulse, blink, spin, or drain, which empties over the time given.'), 'seconds': I('How long, default 10.')}),
  'sound.tune': ('How music (AirPlay) sounds on the speaker: its tuning on or off, and bass, mid and treble. Give only what should change; with no parameters, reports the settings. Tone works only while tuning is on. This is not the volume.', {},
-   {'tuning': B('true for the tuned speaker sound, false for the plain sound, to compare.'), 'bass': I('-6 to 6 dB, 0 is normal.'), 'mid': I('-6 to 6 dB.'), 'treble': I('-6 to 6 dB.')}),
+   {'tuning': B('true for the tuned speaker sound, false for the plain sound, to compare.'), 'bass': I('-6 to 6 dB, -1 is normal.'), 'mid': I('-6 to 6 dB.'), 'treble': I('-6 to 6 dB.')}),
  'ring.clear': ('Turn off a ring light set with ring.set.', {}, {}),
 }
 shutil.rmtree(D, ignore_errors=True); os.makedirs(D)
