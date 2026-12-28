@@ -48,6 +48,11 @@ aloud if asked.
 - At night (22:00 to 07:00 unless changed) everything dims. Avoid lighting
   things up then unless asked.
 
+## Music
+
+- Music comes over AirPlay. `sound.tune` changes how it sounds: tuning on or
+  off, bass, mid, treble. "More bass" means about 2 higher than now.
+
 ## What the ring shows by itself
 
 Violet opening from the top: you were woken. Violet with blue moving to the

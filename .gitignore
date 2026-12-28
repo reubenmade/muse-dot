@@ -13,6 +13,7 @@
 !/build/lights.py
 !/build/mkroot.sh
 !/build/mktools.py
+!/build/mktuning.py
 !/build/mkww.sh
 !/build/packperm.sh
 !/build/tests/
@@ -21,6 +22,7 @@
 !/build/dotpcm/dot-pcm.c
 !/build/dotpcm/alerttest.c
 !/build/dotpcm/mk.sh
+!/build/dotpcm/tune.h
 !/build/perm/
 /build/perm/*
 !/build/perm/init

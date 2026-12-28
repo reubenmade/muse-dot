@@ -28,6 +28,20 @@ def number(args, key, default, low, high):
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v): raise Bad('%s must be a number' % key)
     if not low <= v <= high: raise Bad('%s must be from %g to %g' % (key, low, high))
     return v
+TONES = ('bass', 'mid', 'treble')
+def sound_change(now, args):
+    """The music sound settings with the asked changes made."""
+    new = dict(now)
+    if 'tuning' in args:
+        if not isinstance(args['tuning'], bool): raise Bad('tuning must be true or false')
+        new['tuning'] = args['tuning']
+    for k in TONES: new[k] = int(round(number(args, k, now[k], -6, 6)))
+    return new
+def sound_state(path):
+    flat = {'tuning': True, 'bass': 0, 'mid': 0, 'treble': 0}
+    try:
+        with open(path) as f: return sound_change(flat, json.load(f))
+    except (OSError, ValueError, TypeError, Bad): return flat
 def label_of(args):
     v = args.get('label', '')
     if not isinstance(v, str): raise Bad('label must be text')

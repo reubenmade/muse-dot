@@ -1,0 +1,27 @@
+{
+ "description": "How music (AirPlay) sounds on the speaker: its tuning on or off, and bass, mid and treble. Give only what should change; with no parameters, reports the settings. Tone works only while tuning is on. This is not the volume.",
+ "exec": [
+  "/usr/local/bin/dot-tool",
+  "sound.tune"
+ ],
+ "required": {},
+ "optional": {
+  "tuning": {
+   "type": "boolean",
+   "description": "true for the tuned speaker sound, false for the plain sound, to compare."
+  },
+  "bass": {
+   "type": "integer",
+   "description": "-6 to 6 dB, 0 is normal."
+  },
+  "mid": {
+   "type": "integer",
+   "description": "-6 to 6 dB."
+  },
+  "treble": {
+   "type": "integer",
+   "description": "-6 to 6 dB."
+  }
+ },
+ "timeout_ms": 8000
+}

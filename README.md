@@ -21,6 +21,8 @@ This unit was unlocked with [echo-mt8167-installer](https://github.com/Devily020
 | `.../opt/muse/sounddevice.py` | Stand-in for PortAudio |
 | `.../sbin/dot-svc`, `etc/inittab` | Every service, restarted by BusyBox init |
 | `build/dotpcm/dot-pcm.c` | Speaker mixer (voice, music, alarm sounds) and microphone reader |
+| `build/dotpcm/tune.h` | Speaker tuning for music: filter, compressor and limiters |
+| `build/mktuning.py` | Makes `tuning.bin` from the tuning in your own Dot's Fire OS backup. Without it music plays untuned |
 | `build/mktools.py` | Writes the tool descriptions Muse reads |
 | `build/perm/` | Initramfs with USB rescue, and the scripts that wrote slot A |
 | `build/deploy.sh` | Copies changed programs to the Dot over Wi-Fi |
@@ -36,6 +38,8 @@ This unit was unlocked with [echo-mt8167-installer](https://github.com/Devily020
 
 After changing `dot-pcm.c`, rebuild it with `build/dotpcm/mk.sh` in an `alpine:3.24` container and copy the result to `build/overlay/usr/local/sbin/`.
 
+`build/tests/tunetest.c` and `mixtest.c` run the tuning and the music path without a sound card. Never write test audio to `/run/dot/music` while AirPlay is playing: the two streams get chopped together.
+
 ## Not in this repo
 
 Add these to `build/overlay/` before building an image:
@@ -49,7 +53,7 @@ Add these to `build/overlay/` before building an image:
 | `usr/local/sbin/adbd` | echo-mt8167-installer's recovery |
 | `lib/dotmods/`, `lib/dotfw/` | Kernel modules and radio firmware: from techo5's crumpet build and your own Dot's backup |
 
-Never commit the NAND backup, the Wi-Fi config, the SDK token or `pairing.json`. The pairing state **is** the gadget's identity, and whoever holds it can act as this device.
+Never commit the NAND backup, `tuning.bin` (Amazon's data), the Wi-Fi config, the SDK token or `pairing.json`. The pairing state **is** the gadget's identity, and whoever holds it can act as this device.
 
     git config core.hooksPath hooks   # once per clone: refuses secrets and binaries
 

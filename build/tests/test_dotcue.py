@@ -105,7 +105,13 @@ class T(unittest.TestCase):
         for i in range(dotcue.MAX_ITEMS): s.do('timer.set', seconds=99)
         with s.assertRaises(Bad): s.do('timer.set', seconds=99)
     def test_descriptions(s):
-        d = os.path.join(os.path.dirname(__file__), '../overlay/etc/musegadget/commands.d'); s.assertEqual({f[:-5] for f in os.listdir(d)}, set(dotcue.TOOLS))
+        d = os.path.join(os.path.dirname(__file__), '../overlay/etc/musegadget/commands.d'); s.assertEqual({f[:-5] for f in os.listdir(d)}, set(dotcue.TOOLS) | {'sound.tune'})  # the panel answers that one
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../overlay/opt/muse')); from pathlib import Path; from musegadget import commands
-        s.assertEqual(len(commands.load(Path(d))), len(dotcue.TOOLS))
+        s.assertEqual(len(commands.load(Path(d))), len(dotcue.TOOLS) + 1)
+class Sound(unittest.TestCase):
+    def test_change(s):
+        flat = dotcue.sound_state('/nonexistent'); s.assertEqual(flat, {'tuning': True, 'bass': 0, 'mid': 0, 'treble': 0})
+        n = dotcue.sound_change(flat, {'bass': 3, 'tuning': False}); s.assertEqual((n['bass'], n['treble'], n['tuning'], flat['bass']), (3, 0, False, 0))
+        for bad in ({'bass': 7}, {'treble': 'x'}, {'tuning': 1}, {'mid': float('nan')}): s.assertRaises(dotcue.Bad, dotcue.sound_change, flat, bad)
+
 if __name__ == '__main__': unittest.main()

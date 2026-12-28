@@ -38,7 +38,7 @@ dbus) rm -f /run/dbus/system_bus_socket; exec dbus-daemon --system --nofork --no
 panel) exec python3 /usr/local/sbin/dot-panel ;;
 mixer)
 	until_ok 30 test -e /dev/snd/pcmC0D6p; dot-audio
-	( sleep 2; chown root:shairport /run/dot/music ) &
+	( sleep 2; chown root:shairport /run/dot/music /run/dot/airvol; chmod 660 /run/dot/airvol ) &
 	exec dot-pcm mix ;;
 avahi) until_ok 60 test -S /run/dbus/system_bus_socket; rm -f /run/avahi-daemon/pid; exec avahi-daemon --no-chroot --no-rlimits ;;
 airplay) until_ok 60 test -S /run/avahi-daemon/socket; until_ok 60 test -p /run/dot/music; sleep 2; exec su -s /bin/sh shairport -c 'exec shairport-sync' ;;
