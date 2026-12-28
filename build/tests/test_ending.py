@@ -34,6 +34,19 @@ class Rules(unittest.TestCase):
         m.woke(); s.assertEqual(out, ['almost woke, score 0.20', 'woke, score 0.56'])
     def test_stuck(s): s.muse(110); s.c._working = True; s.assertIsNone(s.at(154)); s.assertEqual(s.at(155.1), 'stuck')
     def test_hangup(s): s.c._working = True; s.e.hangup = True; s.assertEqual(s.at(100), 'hung_up'); s.e.reset(); s.assertIsNone(s.at(100))
+class Gating(unittest.TestCase):
+    F = staticmethod(lambda v: int(v).to_bytes(2, 'little', signed=True) * 960)
+    def run_(s, after, noise=30, wake=2000):
+        g = dot_voice.Gate(25 * 1920); out = []
+        for i, v in enumerate([noise] * 7 + [wake] * 18 + after): got = g.feed(s.F(v)); out.append((i - 25, got)) if got else None
+        return g, out
+    def test_silence_sends_nothing(s): g, out = s.run_([900, 500, 250] + [30] * 300); s.assertEqual(out, []); s.assertFalse(g.open)
+    def test_pause_is_cut(s):
+        g, out = s.run_([900, 500, 250] + [30] * 60 + [1200] * 20 + [30] * 20); at, first = out[0]
+        s.assertEqual(at, 66); s.assertEqual(len(first), 25 + 3 + 5 + 4); s.assertEqual(sum(len(f) for _, f in out), 25 + 3 + 5 + 40)
+    def test_one_breath_loses_nothing(s): g, out = s.run_([1500] * 30); s.assertEqual(sum(len(f) for _, f in out), 55); s.assertLess(out[0][0], 10)
+    def test_quiet_reply_and_loud_room(s): s.assertTrue(s.run_([30] * 30 + [350] * 10)[0].open); s.assertFalse(s.run_([900] * 60, noise=900)[0].open); s.assertTrue(s.run_([900] * 30 + [1600] * 10, noise=900)[0].open)
+    def test_a_click_is_not_speech(s): s.assertFalse(s.run_([30] * 30 + [3000] * 2 + [30] * 60)[0].open)
 class Wired(unittest.TestCase):
     """install() on the real classes: a button press ends run() and still sends end-call."""
     def test_all(s):
@@ -70,7 +83,22 @@ class Wired(unittest.TestCase):
                 r = await asyncio.wait_for(call.run(quiet(), Out(), realtime_input=True), 9); await p
                 return r, time.monotonic() - t
             r, t = asyncio.run(go([(0.3, b'hangup')])); s.assertEqual(r, 'hung_up'); s.assertLess(t, 0.8); s.assertIn('/voice/end-call', sent)
-            s.assertIn('/voice/end-call', sent); sent.clear(); end.reset(); dot_voice.NOBODY = 1.0
+            # through the real listener and call: the wake word alone is never sent; with a request after a pause, both are, promptly
+            from musegadget import wakeword_input
+            class Det:
+                def reset(self): pass
+                n = 0
+                def feed(self, pcm): self.n += 1; return self.n == 25
+            async def woke(after):
+                async def mic():
+                    for v in [30] * 7 + [2000] * 18 + after: await asyncio.sleep(0.04 if after else 0); yield Gating.F(v)
+                l = wakeword_input.WakeWordInput(mic(), Det()); await l.wait()
+                call = voice_call.VoiceCall(Session(), device_id='x', idle_timeout=20, speech_timeout=5, speech_after_bytes=l.preroll_bytes); call.ready.set(); t = time.monotonic()
+                r = await asyncio.wait_for(call.run(l, Out(), realtime_input=True), 9); back = l.backlog_bytes; await l.aclose(); return r, back
+            audio = lambda: [m for m in sent if isinstance(m, bytes) and b'input_audio_buffer.append' in m]
+            dot_voice.NOBODY = 1.5; sent.clear(); r, _ = asyncio.run(woke([30] * 70)); s.assertEqual((r, audio()), ('nobody_spoke', []))
+            dot_voice.FIRST = 3.2; sent.clear(); r, back = asyncio.run(woke([30] * 25 + [1500] * 15 + [30] * 60)); s.assertEqual(r, 'reply_done'); s.assertGreater(len(audio()), 50); s.assertLess(back, 5 * 1920)
+            sent.clear(); end.reset(); dot_voice.NOBODY = 1.0
             r, t = asyncio.run(go([(2.0, b'x')])); s.assertEqual(r, 'nobody_spoke'); s.assertIn('/voice/end-call', sent)
             sys.modules['dot_voice'] = dot_voice
 if __name__ == '__main__': unittest.main()

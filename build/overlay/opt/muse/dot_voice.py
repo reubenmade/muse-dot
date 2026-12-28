@@ -38,6 +38,26 @@ class Scores:
             self.top = 0.0
     def woke(self): self.say('woke, score %.2f' % self.top); self.last, self.top = [], 0.0
 
+class Gate:
+    """Holds a new call's audio back until someone speaks after the wake word. Sent alone, "Hey Muse" gets an answer
+    of its own. Then the wake word goes first, with any long pause cut out, so the two make one sentence. 40 ms frames."""
+    SKIP, NEED, OF, LEAD, TAIL = 5, 4, 6, 5, 3   # frames: the wake word's echo; loud ones needed, of the last so many; kept before speech; kept after the wake word
+    def __init__(self, preroll_bytes): self.pre_left, self.pre, self.held, self.loud, self.open = preroll_bytes, [], [], [], False; self.lv, self.limit = [], 0
+    def feed(self, pcm):
+        """The frames to send now."""
+        if self.open: return [pcm]
+        v = level(pcm); self.lv = (self.lv + [v])[-60:]
+        if self.pre_left > 0: self.pre_left -= len(pcm); self.pre.append(pcm); self.peak = max(self.lv); return []
+        self.held.append(pcm); floor = sorted(self.lv)[len(self.lv) // 5]
+        self.limit = min(max(2.5 * floor, 0.12 * self.peak, 120), 0.5 * self.peak)
+        self.loud.append(len(self.held) > self.SKIP and v > self.limit)
+        if sum(self.loud[-self.OF:]) < self.NEED:
+            if len(self.held) > 1500: del self.held[self.TAIL:-1000], self.loud[self.TAIL:-1000]
+            return []
+        self.open = True; first = len(self.loud) - self.OF + self.loud[-self.OF:].index(True) if len(self.loud) >= self.OF else 0
+        cut = max(self.TAIL, first - self.LEAD); out = self.pre + self.held[:self.TAIL] + self.held[cut:]; self.pre = self.held = []
+        return out
+
 NOTED = ('input_audio_buffer.speech_started', 'input_audio_buffer.speech_stopped', 'response.created', 'response.done', 'hatch.voice.turn_started', 'hatch.voice.turn_settled', 'hatch.voice.input_suppressed')
 
 class Ending:
@@ -98,6 +118,18 @@ def install():
         if woke: scores.woke(); end.reset(); tell('wake')
         return woke
     wakeword_input.WakeWordInput.wait = told_wait
+    frames = wakeword_input.WakeWordInput.frames
+    async def told_frames(self):
+        gate = Gate(self.preroll_bytes); self.dot_gate = 0
+        async for pcm in frames(self):
+            out, was = None, gate.open; out = gate.feed(pcm)
+            if gate.open and not was: end.heard(); note('someone spoke, limit %d, wake word %d' % (gate.limit, gate.peak))
+            elif not gate.open: tell('waiting')              # the ring keeps listening
+            left = sum(map(len, out))
+            for f in out: left -= len(f); self.dot_gate = left; yield f
+    wakeword_input.WakeWordInput.frames = told_frames
+    # The call catches up faster while this says audio is queued, so it must count what the gate let go at once.
+    wakeword_input.WakeWordInput.backlog_bytes = property(lambda self: self._buffer_bytes + getattr(self, 'dot_gate', 0))
     init, run = voice_call.VoiceCall.__init__, voice_call.VoiceCall.run
     def event(e):
         if isinstance(e, voice_call.Working): tell('working' if e.working else 'waiting'); note('working' if e.working else 'not working')
