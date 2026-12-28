@@ -40,23 +40,37 @@ class Scores:
 
 class Gate:
     """Holds a new call's audio back until someone speaks after the wake word. Sent alone, "Hey Muse" gets an answer
-    of its own. Then the wake word goes first, with any long pause cut out, so the two make one sentence. 40 ms frames."""
-    SKIP, NEED, OF, LEAD, TAIL = 5, 4, 6, 5, 3   # frames: the wake word's echo; loud ones needed, of the last so many; kept before speech; kept after the wake word
-    def __init__(self, preroll_bytes): self.pre_left, self.pre, self.held, self.loud, self.open = preroll_bytes, [], [], [], False; self.lv, self.limit = [], 0
+    of its own. Then all of it goes, with only true silence shortened, so the two make one sentence. 40 ms frames.
+    When in doubt it opens: an unwanted answer is better than a lost request."""
+    NEED, OF, ECHO, KEEP = 4, 14, 13, 8   # loud frames needed, of the last so many; longest the wake word's own end lasts; silence kept
+    def __init__(self, preroll_bytes):
+        self.pre_left, self.pre, self.held, self.lv, self.open = preroll_bytes, [], [], [], False
+        self.after, self.dips, self.settled, self.floor, self.limit, self.peak = [], 0, False, 0, 0, 1
     def feed(self, pcm):
         """The frames to send now."""
         if self.open: return [pcm]
-        v = level(pcm); self.lv = (self.lv + [v])[-60:]
-        if self.pre_left > 0: self.pre_left -= len(pcm); self.pre.append(pcm); self.peak = max(self.lv); return []
-        self.held.append(pcm); floor = sorted(self.lv)[len(self.lv) // 5]
-        self.limit = min(max(2.5 * floor, 0.12 * self.peak, 120), 0.5 * self.peak)
-        self.loud.append(len(self.held) > self.SKIP and v > self.limit)
-        if sum(self.loud[-self.OF:]) < self.NEED:
-            if len(self.held) > 1500: del self.held[self.TAIL:-1000], self.loud[self.TAIL:-1000]
+        v = level(pcm); self.lv = (self.lv + [v])[-75:]; self.floor = sorted(self.lv)[len(self.lv) // 5]
+        if self.pre_left > 0: self.pre_left -= len(pcm); self.pre.append(pcm); self.peak = max(self.lv + [1]); return []
+        self.limit = min(max(2 * self.floor, 0.035 * self.peak, 80), 0.35 * self.peak)
+        self.held.append((v, pcm)); self.after.append(v)
+        if not self.settled:                                 # the wake word dies away, or runs straight on into the request
+            self.dips = self.dips + 1 if v <= self.limit else 0
+            if self.dips < 2 and len(self.held) < self.ECHO: return []
+            self.settled = True
+            if self.dips >= 2: self.from_ = len(self.after); return []
+            self.from_ = 0
+        if sum(x > self.limit for x in self.after[self.from_:][-self.OF:]) < self.NEED:
+            if len(self.held) > 1000: del self.held[:200]
             return []
-        self.open = True; first = len(self.loud) - self.OF + self.loud[-self.OF:].index(True) if len(self.loud) >= self.OF else 0
-        cut = max(self.TAIL, first - self.LEAD); out = self.pre + self.held[:self.TAIL] + self.held[cut:]; self.pre = self.held = []
-        return out
+        self.open, out, quiet = True, self.pre, 0
+        silent = min(self.limit, 1.4 * self.floor + 10)
+        for x, f in self.held:
+            quiet = quiet + 1 if x <= silent else 0
+            if quiet <= self.KEEP: out.append(f)
+        self.pre = self.held = []; return out
+    def shape(self):
+        """Loudness only, the most in each 200 ms since the wake: for tuning the limit."""
+        return 'floor %d, limit %d, wake word %d, then %s' % (self.floor, self.limit, self.peak, ' '.join(str(max(self.after[k:k + 5])) for k in range(0, min(len(self.after), 200), 5)))
 
 NOTED = ('input_audio_buffer.speech_started', 'input_audio_buffer.speech_stopped', 'response.created', 'response.done', 'hatch.voice.turn_started', 'hatch.voice.turn_settled', 'hatch.voice.input_suppressed')
 
@@ -120,10 +134,10 @@ def install():
     wakeword_input.WakeWordInput.wait = told_wait
     frames = wakeword_input.WakeWordInput.frames
     async def told_frames(self):
-        gate = Gate(self.preroll_bytes); self.dot_gate = 0
+        gate = end.gate = Gate(self.preroll_bytes); self.dot_gate = 0
         async for pcm in frames(self):
             out, was = None, gate.open; out = gate.feed(pcm)
-            if gate.open and not was: end.heard(); note('someone spoke, limit %d, wake word %d' % (gate.limit, gate.peak))
+            if gate.open and not was: end.heard(); note('someone spoke: ' + gate.shape())
             elif not gate.open: tell('waiting')              # the ring keeps listening
             left = sum(map(len, out))
             for f in out: left -= len(f); self.dot_gate = left; yield f
@@ -149,6 +163,7 @@ def install():
         try:
             while not base.done():
                 why = end.reason(self)
+                if why == 'nobody_spoke' and getattr(end, 'gate', None): note('nobody spoke: ' + end.gate.shape())
                 if why: note(why); self.reason = why; return
                 await asyncio.wait([base], timeout=0.1)
             return base.result()

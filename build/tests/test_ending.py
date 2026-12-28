@@ -40,12 +40,16 @@ class Gating(unittest.TestCase):
         g = dot_voice.Gate(25 * 1920); out = []
         for i, v in enumerate([noise] * 7 + [wake] * 18 + after): got = g.feed(s.F(v)); out.append((i - 25, got)) if got else None
         return g, out
-    def test_silence_sends_nothing(s): g, out = s.run_([900, 500, 250] + [30] * 300); s.assertEqual(out, []); s.assertFalse(g.open)
+    def test_silence_sends_nothing(s):
+        for tail in ([], [900, 500, 250], [2000, 1800, 900, 600, 400, 250, 160, 100]): g, out = s.run_(tail + [30, 36, 28] * 100); s.assertEqual(out, []); s.assertFalse(g.open)
     def test_pause_is_cut(s):
-        g, out = s.run_([900, 500, 250] + [30] * 60 + [1200] * 20 + [30] * 20); at, first = out[0]
-        s.assertEqual(at, 66); s.assertEqual(len(first), 25 + 3 + 5 + 4); s.assertEqual(sum(len(f) for _, f in out), 25 + 3 + 5 + 40)
-    def test_one_breath_loses_nothing(s): g, out = s.run_([1500] * 30); s.assertEqual(sum(len(f) for _, f in out), 55); s.assertLess(out[0][0], 10)
-    def test_quiet_reply_and_loud_room(s): s.assertTrue(s.run_([30] * 30 + [350] * 10)[0].open); s.assertFalse(s.run_([900] * 60, noise=900)[0].open); s.assertTrue(s.run_([900] * 30 + [1600] * 10, noise=900)[0].open)
+        g, out = s.run_([900, 500, 250] + [30] * 60 + [1200] * 20 + [30] * 20); s.assertEqual(out[0][0], 66); s.assertEqual(sum(len(f) for _, f in out), 25 + 3 + 8 + 40)
+    def test_one_breath_loses_nothing(s):
+        for after in ([1500] * 30, [900, 300, 60, 60] + [700, 200, 500, 90, 400] * 6): g, out = s.run_(after); s.assertEqual(sum(len(f) for _, f in out), 25 + len(after)); s.assertLess(out[0][0], 14)
+    def test_quiet_start_is_kept(s):   # "set a timer" softly, then "ten seconds" loudly: Muse must get both
+        soft = [150, 60, 170, 55, 140, 50] * 4; g, out = s.run_([900, 300] + [30] * 10 + soft + [30] * 5 + [900] * 10); s.assertLess(out[0][0], 25); s.assertEqual(sum(len(f) for _, f in out), 25 + 2 + 8 + 24 + 5 + 10)
+    def test_quiet_reply(s): s.assertTrue(s.run_([30] * 30 + [150] * 10)[0].open)
+    def test_loud_room(s): s.assertFalse(s.run_([300] * 60, noise=300)[0].open); s.assertTrue(s.run_([300] * 30 + [800] * 10, noise=300)[0].open)
     def test_a_click_is_not_speech(s): s.assertFalse(s.run_([30] * 30 + [3000] * 2 + [30] * 60)[0].open)
 class Wired(unittest.TestCase):
     """install() on the real classes: a button press ends run() and still sends end-call."""
